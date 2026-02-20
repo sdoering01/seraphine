@@ -1,0 +1,11 @@
+// No emoji yet for functions from stdlib
+🖨️ = println
+
+🛠️ ➕(🐶, 🐱) {
+    🐶 + 🐱
+}
+
+😀 = 21
+😃 = 21
+😄 = ➕(😀, 😃)
+🖨️(😄)

@@ -6,7 +6,7 @@ use std::{
 
 use seraphine_core::{
     bytecode::Bytecode, codegen::generate, error::SeraphineError, eval::Evaluator, parser::parse,
-    tokenizer::tokenize, vm::Vm,
+    tokenizer::{KeywordMode, tokenize_with_keyword_mode}, vm::Vm,
 };
 
 use crate::{common::COLOR_DEBUG_INFO, error::CliError, option_parser::Runtime, repl::Repl};
@@ -45,7 +45,11 @@ fn load_code(input_file: &str) -> std::io::Result<String> {
 }
 
 fn generate_bytecode(code: &str, code_file_name: &str) -> Result<Bytecode, SeraphineError> {
-    let tokens = tokenize(code)?;
+    generate_bytecode_with_keyword_mode(code, code_file_name, KeywordMode::Ascii)
+}
+
+fn generate_bytecode_with_keyword_mode(code: &str, code_file_name: &str, keyword_mode: KeywordMode) -> Result<Bytecode, SeraphineError> {
+    let tokens = tokenize_with_keyword_mode(code, keyword_mode)?;
     let ast = parse(&tokens)?;
     Ok(generate(&ast, code, code_file_name)?)
 }
@@ -57,7 +61,7 @@ fn run_with_vm(code: &str, code_file_name: &str) -> Result<(), SeraphineError> {
     Ok(())
 }
 
-pub(crate) fn eval(input_file: &str, runtime: Runtime) -> Result<(), CliError> {
+pub(crate) fn eval(input_file: &str, runtime: Runtime, keyword_mode: KeywordMode) -> Result<(), CliError> {
     let code = load_code(input_file)?;
 
     let result = match runtime {
@@ -65,6 +69,7 @@ pub(crate) fn eval(input_file: &str, runtime: Runtime) -> Result<(), CliError> {
             let debug_writer = ColoredWriter::new(stdout(), COLOR_DEBUG_INFO.fg_str());
             let mut eval = Evaluator::builder()
                 .debug_writer(Some(Box::new(debug_writer)))
+                .keyword_mode(keyword_mode)
                 .build();
             eval.eval_str(&code).map(|_| ())
         }
@@ -74,10 +79,10 @@ pub(crate) fn eval(input_file: &str, runtime: Runtime) -> Result<(), CliError> {
     result.map_err(|e| e.format(&code, input_file, true).into())
 }
 
-pub(crate) fn compile(input_file: &str, output_file: Option<String>) -> Result<(), CliError> {
+pub(crate) fn compile(input_file: &str, output_file: Option<String>, keyword_mode: KeywordMode) -> Result<(), CliError> {
     let code = load_code(input_file)?;
     let bytecode =
-        generate_bytecode(&code, input_file).map_err(|e| e.format(&code, input_file, true))?;
+        generate_bytecode_with_keyword_mode(&code, input_file, keyword_mode).map_err(|e| e.format(&code, input_file, true))?;
     let serialized_bytecode = bytecode.serialize().map_err(|e| e.to_string())?;
 
     let output_file = output_file

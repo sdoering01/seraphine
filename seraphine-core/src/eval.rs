@@ -8,11 +8,11 @@ use std::{
 use crate::{
     common::Span,
     error::{EvalError, SeraphineError, StdlibError},
-    parser::{parse, Ast, AstKind},
+    parser::{Ast, AstKind, parse},
     runtime::common::RuntimeContext,
     stdlib::{get_standard_functions, get_standard_variables},
-    tokenizer::tokenize,
-    value::{Function, FunctionKind, Value, NULL_VALUE},
+    tokenizer::{KeywordMode, tokenize_with_keyword_mode},
+    value::{Function, FunctionKind, NULL_VALUE, Value},
 };
 
 // TODO: Find out how to increase this limit, since the stack of the main thread can overflow if
@@ -89,6 +89,7 @@ pub struct EvaluatorBuilder {
     debug_writer: Option<Box<dyn Write>>,
     standard_variables: bool,
     standard_functions: bool,
+    keyword_mode: KeywordMode,
 }
 
 impl Default for EvaluatorBuilder {
@@ -100,6 +101,7 @@ impl Default for EvaluatorBuilder {
             debug_writer: None,
             standard_variables: true,
             standard_functions: true,
+            keyword_mode: KeywordMode::Ascii,
         }
     }
 }
@@ -110,6 +112,7 @@ impl EvaluatorBuilder {
             scope: Scope::new(),
             function_call_depth: 0,
             current_span: Span::default(),
+            keyword_mode: self.keyword_mode,
             ctx: RuntimeContext::new(
                 BufReader::new(self.stdin),
                 self.stdout,
@@ -161,12 +164,18 @@ impl EvaluatorBuilder {
         self.standard_functions = b;
         self
     }
+
+    pub fn keyword_mode(mut self, keyword_mode: KeywordMode) -> Self {
+        self.keyword_mode = keyword_mode;
+        self
+    }
 }
 
 pub struct Evaluator {
     scope: Scope,
     function_call_depth: usize,
     current_span: Span,
+    keyword_mode: KeywordMode,
     pub(crate) ctx: RuntimeContext,
 }
 
@@ -186,7 +195,9 @@ impl Evaluator {
     }
 
     pub fn eval_str(&mut self, s: &str) -> Result<Value, SeraphineError> {
-        let tokens = tokenize(s)?;
+        let tokens = tokenize_with_keyword_mode(s, self.keyword_mode)?;
+
+        println!("tokenized");
 
         #[cfg(debug_assertions)]
         if let Some(debug_writer) = &mut self.ctx.debug_writer {

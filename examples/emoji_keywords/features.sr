@@ -1,0 +1,45 @@
+// Emoji version of "features.sr"
+
+// Functions are like tools
+🛠️ new_counter(initial_count) {{
+    count: initial_count,
+    previous_counts: [],
+    increment() {
+        // `this` receiver to access object
+        this.previous_counts.push(this.count)
+        this.count = this.count + 1
+    },
+    for_each_count(func) {
+        // Ask whether something is truthy
+        🙋 (func) {
+            // Run through the list, while c "embraces" each element (i.e. takes its value)
+            🏃 (c 🤗 this.previous_counts) {
+                func(c)
+            }
+        }
+    },
+    get_initial_count() {
+        🙋 (this.previous_counts.length == 0) {
+            // "Push to caller" (i.e. return)
+            🫸 this.count
+        }
+        // What was previously asked for is not truthy
+        🙅 {
+            🫸 this.previous_counts[0]
+        }
+    },
+}}
+
+counter = new_counter(42)
+println("Counter at", counter.count)
+// While loop
+🔁 (counter.count < 45) {
+    counter.increment()
+}
+println("Counter at", counter.count)
+
+counter.for_each_count(🛠️ (count) {
+    println("Counter was", count)
+})
+
+println("Initial count was", counter.get_initial_count())

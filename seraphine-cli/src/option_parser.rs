@@ -1,5 +1,7 @@
 use std::fmt::Display;
 
+use seraphine_core::tokenizer::KeywordMode;
+
 const HELP_TEXT: &str = "\
 Seraphine CLI
 
@@ -36,10 +38,12 @@ pub(crate) enum OptionParseAction {
     Eval {
         input_file: String,
         runtime: Runtime,
+        keyword_mode: KeywordMode,
     },
     Compile {
         input_file: String,
         output_file: Option<String>,
+        keyword_mode: KeywordMode,
     },
     Run {
         input_file: String,
@@ -127,6 +131,7 @@ where
     fn parse_eval(&mut self) -> Result<OptionParseAction, OptionParseError> {
         let mut runtime = Runtime::Evaluator;
         let mut input_file = None;
+        let mut keyword_mode = KeywordMode::Ascii;
 
         for arg in self.args.by_ref() {
             match arg.as_str() {
@@ -135,6 +140,9 @@ where
                 }
                 "--evaluator" => {
                     runtime = Runtime::Evaluator;
+                }
+                "--emoji-keywords" => {
+                    keyword_mode = KeywordMode::Emoji
                 }
                 _ if arg.starts_with('-') => {
                     return Err(OptionParseError::UnknownOption(arg));
@@ -157,6 +165,7 @@ where
             Some(input_file) => Ok(OptionParseAction::Eval {
                 input_file,
                 runtime,
+                keyword_mode
             }),
         }
     }
@@ -164,6 +173,7 @@ where
     fn parse_compile(&mut self) -> Result<OptionParseAction, OptionParseError> {
         let mut input_file = None;
         let mut output_file = None;
+        let mut keyword_mode = KeywordMode::Ascii;
 
         while let Some(arg) = self.args.next() {
             match arg.as_str() {
@@ -176,6 +186,9 @@ where
                             ))
                         }
                     };
+                }
+                "--emoji-keywords" => {
+                    keyword_mode = KeywordMode::Emoji;
                 }
                 _ if arg.starts_with('-') => {
                     return Err(OptionParseError::UnknownOption(arg));
@@ -198,6 +211,7 @@ where
             Some(input_file) => Ok(OptionParseAction::Compile {
                 input_file,
                 output_file,
+                keyword_mode,
             }),
         }
     }

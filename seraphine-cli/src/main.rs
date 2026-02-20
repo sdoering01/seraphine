@@ -42,11 +42,13 @@ pub fn main() {
         Ok(OptionParseAction::Eval {
             input_file,
             runtime,
-        }) => ("eval", actions::eval(&input_file, runtime)),
+            keyword_mode,
+        }) => ("eval", actions::eval(&input_file, runtime, keyword_mode)),
         Ok(OptionParseAction::Compile {
             input_file,
             output_file,
-        }) => ("compile", actions::compile(&input_file, output_file)),
+            keyword_mode,
+        }) => ("compile", actions::compile(&input_file, output_file, keyword_mode)),
         Ok(OptionParseAction::Run { input_file }) => ("eval", actions::run(&input_file)),
         Ok(OptionParseAction::Repl) => ("repl", actions::repl()),
     };

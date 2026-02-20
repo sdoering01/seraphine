@@ -2,6 +2,9 @@ use std::{iter::Peekable, str::Chars};
 
 use crate::{common::Span, error::TokenizeError};
 
+const UTF8_VARIANT_SELECTOR: char = '\u{fe0f}';
+const UTF8_COMBINING_ENCLOSING_KEYCAP: char = '\u{20e3}';
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Keyword {
     Fn,
@@ -96,20 +99,32 @@ impl Token {
     }
 }
 
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub enum KeywordMode {
+    Ascii,
+    Emoji,
+}
+
 pub fn tokenize(s: &str) -> Result<Vec<Token>, TokenizeError> {
-    Tokenizer::new(s).tokenize()
+    tokenize_with_keyword_mode(s, KeywordMode::Ascii)
+}
+
+pub fn tokenize_with_keyword_mode(s: &str, keyword_mode: KeywordMode) -> Result<Vec<Token>, TokenizeError> {
+    Tokenizer::new(s, keyword_mode).tokenize()
 }
 
 struct Tokenizer<'a> {
     chars: Peekable<Chars<'a>>,
     idx: usize,
+    keyword_mode: KeywordMode,
 }
 
 impl<'a> Tokenizer<'a> {
-    fn new(s: &'a str) -> Self {
+    fn new(s: &'a str, keyword_mode: KeywordMode) -> Self {
         Self {
             chars: s.chars().peekable(),
             idx: 0,
+            keyword_mode,
         }
     }
 
@@ -180,12 +195,29 @@ impl<'a> Tokenizer<'a> {
                 (']', _) => TokenKind::RBracket,
                 ('=', _) => TokenKind::Equal,
                 (c @ ('0'..='9'), _) | (c @ '.', Some('0'..='9')) => {
+                    fn skip_number_keycap(tokenizer: &mut Tokenizer<'_>) -> Result<(), TokenizeError> {
+                        if tokenizer.peek() == Some(&UTF8_VARIANT_SELECTOR) {
+                            tokenizer.next();
+                            match tokenizer.peek() {
+                                None => return Err(TokenizeError::UnexpectedChar { got: UTF8_VARIANT_SELECTOR, pos: tokenizer.idx }),
+                                Some(&UTF8_COMBINING_ENCLOSING_KEYCAP) => {
+                                    tokenizer.next();
+                                }
+                                Some(c) => return Err(TokenizeError::UnexpectedChar { got: *c, pos: tokenizer.idx })
+                            }
+                        }
+                        Ok(())
+                    }
+
                     let mut has_dot = c == '.';
                     let mut has_e = false;
 
                     let mut num = String::new();
                     num.push(c);
+                    skip_number_keycap(self)?;
+
                     while let Some(c) = self.peek() {
+                        let mut is_digit = false;
                         match c {
                             '.' => {
                                 if has_dot || has_e {
@@ -205,11 +237,14 @@ impl<'a> Tokenizer<'a> {
                                 }
                                 has_e = true;
                             }
-                            '0'..='9' => (),
+                            '0'..='9' => is_digit = true,
                             _ => break,
                         }
                         let c = self.next().unwrap();
                         num.push(c);
+                        if is_digit {
+                            skip_number_keycap(self)?;
+                        }
 
                         if c == 'e' && self.peek() == Some(&'-') {
                             num.push(self.next().unwrap());
@@ -270,43 +305,55 @@ impl<'a> Tokenizer<'a> {
 
                     TokenKind::String(str)
                 }
-                (c @ ('a'..='z' | 'A'..='Z' | '_'), _) => {
-                    let mut ident = String::new();
-                    ident.push(c);
-                    while let Some(c) = self.peek() {
-                        match c {
-                            'a'..='z' | 'A'..='Z' | '_' | '0'..='9' => {
-                                let c = self.next().unwrap();
-                                ident.push(c);
-                            }
-                            _ => break,
-                        }
-                    }
-
-                    match ident.as_str() {
-                        "fn" => TokenKind::Keyword(Keyword::Fn),
-                        "if" => TokenKind::Keyword(Keyword::If),
-                        "else" => TokenKind::Keyword(Keyword::Else),
-                        "while" => TokenKind::Keyword(Keyword::While),
-                        "for" => TokenKind::Keyword(Keyword::For),
-                        "in" => TokenKind::Keyword(Keyword::In),
-                        "continue" => TokenKind::Keyword(Keyword::Continue),
-                        "break" => TokenKind::Keyword(Keyword::Break),
-                        "return" => TokenKind::Keyword(Keyword::Return),
-                        "true" => TokenKind::Keyword(Keyword::True),
-                        "false" => TokenKind::Keyword(Keyword::False),
-                        "null" => TokenKind::Keyword(Keyword::Null),
-                        _ => TokenKind::Identifier(ident),
-                    }
-                }
                 // TODO: Account for \r\n
                 ('\n', _) => TokenKind::Newline,
                 (c, _) if c.is_ascii_whitespace() => continue,
                 (c, _) => {
-                    return Err(TokenizeError::UnexpectedChar {
-                        got: c,
-                        pos: self.idx - 1,
-                    })
+                    let mut ident = String::new();
+                    ident.push(c);
+                    while let Some(c) = self.peek() {
+                        match c {
+                            '+' | '-' | '*' | '/' | '%' | '^' | '!' | '=' | '<' | '>' | '&' | '|' | ',' | '(' | ')' | '{' | '}' | '[' | ']' | '.' | ':' => break,
+                            c if c.is_whitespace() => break,
+                            _ => {
+                                let c = self.next().unwrap();
+                                ident.push(c);
+                            }
+                        }
+                    }
+
+                    match self.keyword_mode {
+                        KeywordMode::Ascii => match ident.as_str() {
+                            "fn" => TokenKind::Keyword(Keyword::Fn),
+                            "if" => TokenKind::Keyword(Keyword::If),
+                            "else" => TokenKind::Keyword(Keyword::Else),
+                            "while" => TokenKind::Keyword(Keyword::While),
+                            "for" => TokenKind::Keyword(Keyword::For),
+                            "in" => TokenKind::Keyword(Keyword::In),
+                            "continue" => TokenKind::Keyword(Keyword::Continue),
+                            "break" => TokenKind::Keyword(Keyword::Break),
+                            "return" => TokenKind::Keyword(Keyword::Return),
+                            "true" => TokenKind::Keyword(Keyword::True),
+                            "false" => TokenKind::Keyword(Keyword::False),
+                            "null" => TokenKind::Keyword(Keyword::Null),
+                            _ => TokenKind::Identifier(ident),
+                        },
+                        KeywordMode::Emoji => match ident.as_str() {
+                            "🛠️" => TokenKind::Keyword(Keyword::Fn),
+                            "🙋" => TokenKind::Keyword(Keyword::If),
+                            "🙅" => TokenKind::Keyword(Keyword::Else),
+                            "🔁" => TokenKind::Keyword(Keyword::While),
+                            "🏃" => TokenKind::Keyword(Keyword::For),
+                            "🤗" => TokenKind::Keyword(Keyword::In),
+                            "⏩️" => TokenKind::Keyword(Keyword::Continue),
+                            "💔" => TokenKind::Keyword(Keyword::Break),
+                            "🫸" => TokenKind::Keyword(Keyword::Return),
+                            "✅" => TokenKind::Keyword(Keyword::True),
+                            "❌" => TokenKind::Keyword(Keyword::False),
+                            "🫥" => TokenKind::Keyword(Keyword::Null),
+                            _ => TokenKind::Identifier(ident),
+                        },
+                    }
                 }
             };
 
