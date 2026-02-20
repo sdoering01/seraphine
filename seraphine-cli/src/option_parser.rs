@@ -18,10 +18,12 @@ Action:
     eval            Evaluate a Seraphine file directly
       --evaluator       Evaluate the file with the evaluator [default]
       --vm              Evaluate the file with the VM without producing a bytecode file
+      --emoji-keywords  Use emoji keywords
 
     compile         Compile a Seraphine file to bytecode
       -o <file>
       --output <file>   Write bytecode to <file> [default: input file with extension .src]
+      --emoji-keywords  Use emoji keywords
 
     run             Run a Seraphine bytecode file
 
