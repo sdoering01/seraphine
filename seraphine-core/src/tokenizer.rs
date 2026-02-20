@@ -137,6 +137,20 @@ impl<'a> Tokenizer<'a> {
         self.chars.peek()
     }
 
+    fn skip_number_keycap(&mut self) -> Result<(), TokenizeError> {
+        if self.peek() == Some(&UTF8_VARIANT_SELECTOR) {
+            self.next();
+            match self.peek() {
+                None => return Err(TokenizeError::UnexpectedChar { got: UTF8_VARIANT_SELECTOR, pos: self.idx }),
+                Some(&UTF8_COMBINING_ENCLOSING_KEYCAP) => {
+                    self.next();
+                }
+                Some(c) => return Err(TokenizeError::UnexpectedChar { got: *c, pos: self.idx })
+            }
+        }
+        Ok(())
+    }
+
     fn tokenize(&mut self) -> Result<Vec<Token>, TokenizeError> {
         let mut tokens = vec![];
 
@@ -195,26 +209,12 @@ impl<'a> Tokenizer<'a> {
                 (']', _) => TokenKind::RBracket,
                 ('=', _) => TokenKind::Equal,
                 (c @ ('0'..='9'), _) | (c @ '.', Some('0'..='9')) => {
-                    fn skip_number_keycap(tokenizer: &mut Tokenizer<'_>) -> Result<(), TokenizeError> {
-                        if tokenizer.peek() == Some(&UTF8_VARIANT_SELECTOR) {
-                            tokenizer.next();
-                            match tokenizer.peek() {
-                                None => return Err(TokenizeError::UnexpectedChar { got: UTF8_VARIANT_SELECTOR, pos: tokenizer.idx }),
-                                Some(&UTF8_COMBINING_ENCLOSING_KEYCAP) => {
-                                    tokenizer.next();
-                                }
-                                Some(c) => return Err(TokenizeError::UnexpectedChar { got: *c, pos: tokenizer.idx })
-                            }
-                        }
-                        Ok(())
-                    }
-
                     let mut has_dot = c == '.';
                     let mut has_e = false;
 
                     let mut num = String::new();
                     num.push(c);
-                    skip_number_keycap(self)?;
+                    self.skip_number_keycap()?;
 
                     while let Some(c) = self.peek() {
                         let mut is_digit = false;
@@ -243,7 +243,7 @@ impl<'a> Tokenizer<'a> {
                         let c = self.next().unwrap();
                         num.push(c);
                         if is_digit {
-                            skip_number_keycap(self)?;
+                            self.skip_number_keycap()?;
                         }
 
                         if c == 'e' && self.peek() == Some(&'-') {
